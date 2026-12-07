@@ -65,3 +65,10 @@ Punto de venta y finanzas de La Barra: ventas, gastos, mesas, productos, inventa
 ### 2026-11-22 · Gastos: sucursal por defecto y categoría — Claude (agente)
 - Un gasto nuevo preselecciona la sucursal de la única jornada abierta hoy o, si no, la última usada (localStorage `lastExpenseBranch`). Los atajos guardan `expenseGroup` (nombre del grupo). La exportación agrega `categoria_gasto`. Lógica pura en `js/models/ExpenseDefaults.js` y pruebas.
 - Los gastos viejos se asignan a una sucursal SOLO en el análisis de Python (`second-brain/herramientas/ventas`), sin tocar Firestore.
+
+## 2026-12-06 — Login con Google (Claude)
+- Se quitó la contraseña en el JS (estaba en texto plano, "hamburguesa", y las reglas de `la-barra-data` eran `allow read, write: if true`: cualquiera con la config podía leer/borrar todo).
+- `js/core/auth.js`: Firebase Auth con Google (popup, y redirección si se bloquea). Solo `CORREOS_PERMITIDOS`. `app.js`: los datos (`iniciarDatos`) se cargan solo con sesión. Botón "Cerrar sesión" en Respaldo.
+- `firestore.rules` + `firebase.json` + `.firebaserc` nuevos: solo el correo del dueño con `email_verified`.
+- PENDIENTE (en orden): 1) Arturo habilita Authentication → Google en la consola de Firebase y agrega el dominio de Vercel a dominios autorizados (Auth no estaba inicializado: CONFIGURATION_NOT_FOUND). 2) push. 3) Arturo prueba el login. 4) recién ahí desplegar las reglas (`npx firebase-tools deploy --only firestore:rules`). Si se despliegan antes, el dashboard viejo deja de ver datos.
+- Para dar acceso a otra persona: su correo en `auth.js` Y en `firestore.rules`.

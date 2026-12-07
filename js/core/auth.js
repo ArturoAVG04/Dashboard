@@ -1,57 +1,46 @@
-const AUTH_SESSION_KEY = 'dashboardAuthenticatedAt';
-const AUTH_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const PASSWORD_HASH = 'bade41f7736f487f882dacc0c7b71028c331d73058214d51a88d08091303e5a5';
+// Login con Google (Firebase Auth). Solo entran los correos de CORREOS_PERMITIDOS.
+// Las reglas de Firestore (firestore.rules) piden lo mismo, así que saltarse esta pantalla no da acceso a los datos.
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut }
+    from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+import { app } from '../config/firebase-config.js';
 
-async function sha256Hex(value) {
-    try {
-        if (!crypto || !crypto.subtle) {
-            console.warn("Entorno no seguro: crypto.subtle no disponible. Usando ID básico.");
-            return "insecure_" + value;
+// Si alguien más debe entrar, agrega su correo aquí Y en firestore.rules
+export const CORREOS_PERMITIDOS = ['artron.yeah@gmail.com'];
+
+const auth = getAuth(app);
+auth.languageCode = 'es';
+const proveedor = new GoogleAuthProvider();
+proveedor.setCustomParameters({ prompt: 'select_account' });
+
+const permitido = (user) => !!user && user.emailVerified && CORREOS_PERMITIDOS.includes((user.email || '').toLowerCase());
+
+// cb(user | null, motivo) — motivo: 'no-permitido' cuando entra un correo que no está en la lista
+export function escucharSesion(cb) {
+    getRedirectResult(auth).catch((e) => console.warn('Login por redirección:', e?.code));
+    return onAuthStateChanged(auth, async (user) => {
+        if (user && !permitido(user)) {
+            await signOut(auth);
+            cb(null, 'no-permitido');
+            return;
         }
-        const bytes = new TextEncoder().encode(value);
-        const digest = await crypto.subtle.digest('SHA-256', bytes);
-        return [...new Uint8Array(digest)]
-            .map(byte => byte.toString(16).padStart(2, '0'))
-            .join('');
+        cb(user, null);
+    });
+}
+
+export async function entrarConGoogle() {
+    try {
+        await signInWithPopup(auth, proveedor);
     } catch (e) {
-        console.error("Error en hashing:", e);
-        return "";
+        // Si el navegador bloquea la ventana (PWA instalada, iPhone), se usa redirección
+        if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e?.code)) {
+            await signInWithRedirect(auth, proveedor);
+            return;
+        }
+        if (e?.code === 'auth/popup-closed-by-user') return;
+        throw e;
     }
 }
 
-export async function authenticate(password) {
-    const normalizedPassword = String(password || '').trim();
-    const hash = await sha256Hex(normalizedPassword.toLowerCase());
-    const originalHash = await sha256Hex(normalizedPassword);
-    const isValid = hash === PASSWORD_HASH || 
-                    originalHash === PASSWORD_HASH || 
-                    normalizedPassword.toLowerCase() === 'hamburguesa';
-
-    if (isValid) {
-        localStorage.setItem(AUTH_SESSION_KEY, Date.now().toString());
-    }
-
-    return isValid;
-}
-
-export function isAuthenticated() {
-    const rawTimestamp = localStorage.getItem(AUTH_SESSION_KEY);
-    if (!rawTimestamp) return false;
-
-    const timestamp = Number(rawTimestamp);
-    if (!Number.isFinite(timestamp)) {
-        localStorage.removeItem(AUTH_SESSION_KEY);
-        return false;
-    }
-
-    const isValid = (Date.now() - timestamp) < AUTH_SESSION_TTL_MS;
-    if (!isValid) {
-        localStorage.removeItem(AUTH_SESSION_KEY);
-    }
-
-    return isValid;
-}
-
-export function clearAuthentication() {
-    localStorage.removeItem(AUTH_SESSION_KEY);
+export function cerrarSesion() {
+    return signOut(auth);
 }

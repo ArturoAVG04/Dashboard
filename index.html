@@ -36,18 +36,11 @@
         <div class="login-card">
             <div class="login-logo"><i class="ph-fill ph-storefront"></i></div>
             <h1 class="login-title">La Barra</h1>
-            <p class="login-subtitle">Ingresa tu contraseña para ver los datos del negocio.</p>
-            <form id="login-form" class="login-form">
-                <label for="login-password" class="field-label">Contraseña</label>
-                <div class="password-field">
-                    <input type="password" id="login-password" placeholder="Tu contraseña" autocomplete="current-password" required>
-                    <button type="button" class="password-toggle" id="toggle-login-password" aria-label="Mostrar u ocultar contraseña">
-                        <i class="ph ph-eye"></i>
-                    </button>
-                </div>
-                <p id="login-error" class="form-error" role="alert" style="display: none;">Contraseña incorrecta</p>
-                <button type="submit" class="btn btn-primary btn-lg btn-block">Entrar al panel</button>
-            </form>
+            <p class="login-subtitle">Entra con tu cuenta de Google para ver los datos del negocio.</p>
+            <div class="login-form">
+                <button type="button" id="btn-login-google" class="btn btn-primary btn-lg btn-block"><i class="ph-bold ph-google-logo"></i> Entrar con Google</button>
+                <p id="login-error" class="form-error" role="alert" style="display: none;"></p>
+            </div>
         </div>
     </div>
 
@@ -397,6 +390,12 @@
                             <button id="btn-export-analysis-json" class="btn btn-primary btn-block" type="button"><i class="ph ph-download-simple"></i> JSON</button>
                             <button id="btn-export-analysis-csv" class="btn btn-secondary btn-block" type="button"><i class="ph ph-microsoft-excel-logo"></i> Excel (CSV)</button>
                         </div>
+                    </article>
+                    <article class="panel backup-card">
+                        <div class="backup-icon"><i class="ph ph-sign-out"></i></div>
+                        <h3>Sesión</h3>
+                        <p>Entraste con tu cuenta de Google. Cierra sesión si usaste un celular prestado.</p>
+                        <button id="btn-logout" class="btn btn-secondary btn-block" type="button"><i class="ph ph-sign-out"></i> Cerrar sesión</button>
                     </article>
                 </div>
             </div>

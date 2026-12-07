@@ -31,4 +31,4 @@ try {
     console.error("Error al inicializar Firebase:", e);
 }
 
-export { db };
+export { app, db };

@@ -1,7 +1,7 @@
 // js/app.js - Modern Clean Orchestrator for Dashboard App
 import { db } from './config/firebase-config.js';
 import { STORAGE_KEYS, loadLocalState, saveLocalState } from './config/storage.js';
-import { authenticate, isAuthenticated } from './core/auth.js';
+import { escucharSesion, entrarConGoogle, cerrarSesion } from './core/auth.js';
 import { getLocalDateInputValue, createLocalDateFromInput, isSameLocalDate } from './core/date-utils.js';
 import { showToast, scrollToTop, initModalScrollLock } from './core/ui-feedback.js';
 
@@ -870,46 +870,46 @@ function unlockApp() {
     if (mainApp) mainApp.style.display = 'flex';
 }
 
-function initAuth() {
+function mostrarLogin(mensaje = '') {
     const loginScreen = document.getElementById('login-screen');
     const mainApp = document.getElementById('main-app');
-    const loginForm = document.getElementById('login-form');
     const loginError = document.getElementById('login-error');
-    const loginPasswordInput = document.getElementById('login-password');
-    const btnToggleLoginPassword = document.getElementById('toggle-login-password');
-
-    if (isAuthenticated()) {
-        unlockApp();
-        return;
-    }
-
     if (loginScreen) loginScreen.style.display = 'flex';
     if (mainApp) mainApp.style.display = 'none';
+    if (loginError) {
+        loginError.textContent = mensaje;
+        loginError.style.display = mensaje ? 'block' : 'none';
+    }
+}
 
-    loginForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const pw = loginPasswordInput?.value || '';
-        const isValid = await authenticate(pw);
-        if (isValid) {
-            if (loginError) loginError.style.display = 'none';
-            unlockApp();
-            showToast("Bienvenido de nuevo");
-        } else {
-            if (loginError) loginError.style.display = 'block';
-            if (loginPasswordInput) {
-                loginPasswordInput.value = '';
-                loginPasswordInput.focus();
-            }
+let datosIniciados = false;
+function initAuth() {
+    const btnGoogle = document.getElementById('btn-login-google');
+    btnGoogle?.addEventListener('click', async () => {
+        btnGoogle.disabled = true;
+        try {
+            await entrarConGoogle();
+        } catch (e) {
+            console.error('Login:', e);
+            mostrarLogin('No se pudo entrar. Revisa tu internet e intenta otra vez.');
+        } finally {
+            btnGoogle.disabled = false;
         }
     });
+    document.getElementById('btn-logout')?.addEventListener('click', async () => {
+        await cerrarSesion();
+        location.reload();
+    });
 
-    btnToggleLoginPassword?.addEventListener('click', () => {
-        if (!loginPasswordInput) return;
-        const isHidden = loginPasswordInput.type === 'password';
-        loginPasswordInput.type = isHidden ? 'text' : 'password';
-        const icon = btnToggleLoginPassword.querySelector('i');
-        if (icon) {
-            icon.className = isHidden ? 'ph ph-eye-slash' : 'ph ph-eye';
+    escucharSesion((user, motivo) => {
+        if (!user) {
+            mostrarLogin(motivo === 'no-permitido' ? 'Esa cuenta no tiene acceso.' : '');
+            return;
+        }
+        unlockApp();
+        if (!datosIniciados) {
+            datosIniciados = true;
+            iniciarDatos();
         }
     });
 }
@@ -934,11 +934,13 @@ function init() {
         backup: document.getElementById('nav-backup')
     };
 
-    initAuth();
     setupEventListeners();
     initModalScrollLock();
+    initAuth();
+}
 
-    // Initial Subscriptions & Sync
+// Datos: solo se cargan con sesión iniciada (las reglas de Firestore lo exigen)
+function iniciarDatos() {
     subscribeProducts(() => {
         renderManageProducts();
         renderSaleProducts();

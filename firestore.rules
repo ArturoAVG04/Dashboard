@@ -1,0 +1,15 @@
+rules_version = '2';
+// Dashboard La Barra: solo el dueño (login con Google) lee y escribe.
+// Para dar acceso a alguien más, agrega su correo aquí y en js/core/auth.js (CORREOS_PERMITIDOS).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esDueno() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['artron.yeah@gmail.com'];
+    }
+    match /{document=**} {
+      allow read, write: if esDueno();
+    }
+  }
+}
