@@ -2,6 +2,7 @@
 import { db } from './config/firebase-config.js';
 import { STORAGE_KEYS, loadLocalState, saveLocalState } from './config/storage.js';
 import { escucharSesion, entrarConGoogle, cerrarSesion } from './core/auth.js';
+import { huellaDisponible, tieneHuella, activarHuella, pedirHuella, quitarHuella, desbloqueadoHoy, marcarDesbloqueado, noPreguntar, marcarNoPreguntar } from './core/huella.js';
 import { getLocalDateInputValue, createLocalDateFromInput, isSameLocalDate } from './core/date-utils.js';
 import { showToast, scrollToTop, initModalScrollLock } from './core/ui-feedback.js';
 
@@ -870,47 +871,138 @@ function unlockApp() {
     if (mainApp) mainApp.style.display = 'flex';
 }
 
-function mostrarLogin(mensaje = '') {
-    const loginScreen = document.getElementById('login-screen');
-    const mainApp = document.getElementById('main-app');
-    const loginError = document.getElementById('login-error');
-    if (loginScreen) loginScreen.style.display = 'flex';
-    if (mainApp) mainApp.style.display = 'none';
-    if (loginError) {
-        loginError.textContent = mensaje;
-        loginError.style.display = mensaje ? 'block' : 'none';
+const $ = (id) => document.getElementById(id);
+
+// Muestra la tarjeta de inicio con una de sus partes: 'google' | 'huella' | 'ofrecer'
+function mostrarLogin(parte = 'google', mensaje = '') {
+    $('login-screen').style.display = 'flex';
+    $('main-app').style.display = 'none';
+    $('login-google').style.display = parte === 'google' ? '' : 'none';
+    $('lock-huella').style.display = parte === 'huella' ? '' : 'none';
+    $('ofrecer-huella').style.display = parte === 'ofrecer' ? '' : 'none';
+    $('login-subtitle').style.display = parte === 'google' ? '' : 'none';
+    const err = $('login-error');
+    err.textContent = mensaje;
+    err.style.display = mensaje ? 'block' : 'none';
+    if (parte === 'huella' && mensaje) {
+        $('lock-huella').insertAdjacentElement('afterbegin', err);
+    } else if (err.parentElement !== $('login-google')) {
+        $('login-google').appendChild(err);
     }
 }
 
 let datosIniciados = false;
+let usuarioActual = null;
+
+function entrar() {
+    marcarDesbloqueado();
+    unlockApp();
+    actualizarBotonHuella();
+    if (!datosIniciados) {
+        datosIniciados = true;
+        iniciarDatos();
+    }
+}
+
+async function actualizarBotonHuella() {
+    const btn = $('btn-toggle-huella');
+    if (!btn) return;
+    if (!(await huellaDisponible())) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    btn.innerHTML = tieneHuella()
+        ? '<i class="ph ph-fingerprint"></i> Quitar huella'
+        : '<i class="ph ph-fingerprint"></i> Activar huella';
+}
+
+async function abrirConHuella(automatico = false) {
+    try {
+        if (await pedirHuella()) entrar();
+    } catch (e) {
+        console.warn('Huella:', e?.name);
+        // Si el intento automático lo bloquea el navegador, solo se deja el botón
+        mostrarLogin('huella', automatico ? '' : 'No se leyó la huella. Intenta otra vez o entra con Google.');
+    }
+}
+
+// Decide qué mostrar con la sesión de Google ya activa
+async function despuesDeGoogle(recienEntro) {
+    if (desbloqueadoHoy() && !recienEntro) return entrar();
+    if (tieneHuella()) {
+        if (recienEntro) return entrar();
+        mostrarLogin('huella');
+        abrirConHuella(true);
+        return;
+    }
+    if (!noPreguntar() && await huellaDisponible()) {
+        mostrarLogin('ofrecer');
+        return;
+    }
+    entrar();
+}
+
 function initAuth() {
-    const btnGoogle = document.getElementById('btn-login-google');
-    btnGoogle?.addEventListener('click', async () => {
-        btnGoogle.disabled = true;
+    // desdeCandado: ya había sesión y se usa Google en lugar de la huella
+    const loginGoogle = async (btn, desdeCandado) => {
+        btn.disabled = true;
         try {
-            await entrarConGoogle();
+            const res = await entrarConGoogle();
+            if (desdeCandado && res?.user && !datosIniciados) despuesDeGoogle(true);
         } catch (e) {
             console.error('Login:', e);
-            mostrarLogin('No se pudo entrar. Revisa tu internet e intenta otra vez.');
+            mostrarLogin('google', 'No se pudo entrar. Revisa tu internet e intenta otra vez.');
         } finally {
-            btnGoogle.disabled = false;
+            btn.disabled = false;
         }
+    };
+    $('btn-login-google')?.addEventListener('click', (e) => loginGoogle(e.currentTarget, false));
+    $('btn-lock-google')?.addEventListener('click', (e) => loginGoogle(e.currentTarget, true));
+    $('btn-huella')?.addEventListener('click', () => abrirConHuella());
+    $('btn-activar-huella')?.addEventListener('click', async () => {
+        try {
+            await activarHuella(usuarioActual?.email || 'La Barra');
+            showToast('Huella activada');
+        } catch (e) {
+            console.warn('Activar huella:', e?.name);
+            showToast('No se pudo activar la huella');
+        }
+        entrar();
     });
-    document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    $('btn-huella-ahora-no')?.addEventListener('click', () => {
+        marcarNoPreguntar();
+        entrar();
+    });
+    $('btn-toggle-huella')?.addEventListener('click', async () => {
+        if (tieneHuella()) {
+            quitarHuella();
+            showToast('Huella desactivada');
+        } else {
+            try {
+                await activarHuella(usuarioActual?.email || 'La Barra');
+                showToast('Huella activada');
+            } catch (e) {
+                showToast('No se pudo activar la huella');
+            }
+        }
+        actualizarBotonHuella();
+    });
+    $('btn-logout')?.addEventListener('click', async () => {
         await cerrarSesion();
         location.reload();
     });
 
+    let primeraVez = true;
     escucharSesion((user, motivo) => {
+        const yaHabia = usuarioActual;
+        usuarioActual = user;
         if (!user) {
-            mostrarLogin(motivo === 'no-permitido' ? 'Esa cuenta no tiene acceso.' : '');
+            mostrarLogin('google', motivo === 'no-permitido' ? 'Esa cuenta no tiene acceso.' : '');
+            primeraVez = false;
             return;
         }
-        unlockApp();
-        if (!datosIniciados) {
-            datosIniciados = true;
-            iniciarDatos();
-        }
+        // Sesión guardada al abrir la app → candado; recién inició sesión → entra directo
+        const recienEntro = !primeraVez && !yaHabia;
+        primeraVez = false;
+        if (!datosIniciados) despuesDeGoogle(recienEntro);
     });
 }
 

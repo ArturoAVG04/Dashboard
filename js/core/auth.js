@@ -29,7 +29,7 @@ export function escucharSesion(cb) {
 
 export async function entrarConGoogle() {
     try {
-        await signInWithPopup(auth, proveedor);
+        return await signInWithPopup(auth, proveedor);
     } catch (e) {
         // Si el navegador bloquea la ventana (PWA instalada, iPhone), se usa redirección
         if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e?.code)) {
